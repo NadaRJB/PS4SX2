@@ -795,14 +795,14 @@ void GameDatabaseSchema::GameEntry::applyGSHardwareFixes(Pcsx2Config::GSOptions&
 
 			case GSHWFixId::DrawBuffering:
 #if defined(PCSX2_PS4)
-				// Build 004: isolate the cost of draw buffering on Carbon Collector's
-				// Edition (SLUS-21494) on Jaguar. Preserve all other GameDB fixes
-				// and offer an opt-out to restore the upstream behaviour.
+				// Build 005: retain the GameDB default. Keep the prior experiment
+				// available only via explicit opt-in, with the old keep marker taking precedence.
 				if (value > 0 && this == GameDatabase::findGame("SLUS-21494") &&
+					FileSystem::FileExists("/data/PS4SX2/vm-gs-disable-draw-buffering") &&
 					!FileSystem::FileExists("/data/PS4SX2/vm-gs-keep-draw-buffering"))
 				{
 					config.UserHacks_DrawBuffering = false;
-					Console.Warning("NadaRJB Build 004: Carbon draw buffering disabled (experimental); vm-gs-keep-draw-buffering restores GameDB default.");
+					Console.Warning("NadaRJB Build 005: Carbon draw buffering disabled by opt-in marker (experimental).");
 					continue;
 				}
 #endif
