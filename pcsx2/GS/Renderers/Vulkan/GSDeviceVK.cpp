@@ -882,6 +882,42 @@ bool GSDeviceVK::ProcessDeviceExtensions()
 	// query
 	vkGetPhysicalDeviceFeatures2(m_physical_device, &features2);
 
+#if defined(PCSX2_PS4)
+	// Read-only physical-device capability audit for a future compute GS backend.
+	// Supported features are not necessarily enabled on the existing logical device.
+	if (m_device_properties.apiVersion >= VK_API_VERSION_1_3)
+	{
+		VkPhysicalDeviceFeatures2 compute_features{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2};
+		VkPhysicalDeviceVulkan11Features f11{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_1_FEATURES};
+		VkPhysicalDeviceVulkan12Features f12{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES};
+		VkPhysicalDeviceVulkan13Features f13{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES};
+		compute_features.pNext = &f11;
+		f11.pNext = &f12;
+		f12.pNext = &f13;
+		vkGetPhysicalDeviceFeatures2(m_physical_device, &compute_features);
+
+		VkPhysicalDeviceProperties2 compute_properties{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2};
+		VkPhysicalDeviceVulkan11Properties p11{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_1_PROPERTIES};
+		VkPhysicalDeviceVulkan13Properties p13{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_PROPERTIES};
+		compute_properties.pNext = &p11;
+		p11.pNext = &p13;
+		vkGetPhysicalDeviceProperties2(m_physical_device, &compute_properties);
+		Console.WriteLn("PS4 compute GS audit: descriptorIndexing=%u timelineSemaphore=%u storageBuffer8BitAccess=%u storageBuffer16BitAccess=%u shaderInt16=%u scalarBlockLayout=%u",
+			f12.descriptorIndexing, f12.timelineSemaphore, f12.storageBuffer8BitAccess, f11.storageBuffer16BitAccess,
+			compute_features.features.shaderInt16, f12.scalarBlockLayout);
+		Console.WriteLn("PS4 compute GS audit: runtimeDescriptorArray=%u descriptorBindingPartiallyBound=%u descriptorBindingVariableDescriptorCount=%u sampledImageNonUniform=%u storageBufferNonUniform=%u",
+			f12.runtimeDescriptorArray, f12.descriptorBindingPartiallyBound, f12.descriptorBindingVariableDescriptorCount,
+			f12.shaderSampledImageArrayNonUniformIndexing, f12.shaderStorageBufferArrayNonUniformIndexing);
+		Console.WriteLn("PS4 compute GS audit: subgroupSize=%u stages=0x%x operations=0x%x subgroupSizeControl=%u computeFullSubgroups=%u minSubgroupSize=%u maxSubgroupSize=%u requiredSizeStages=0x%x",
+			p11.subgroupSize, p11.subgroupSupportedStages, p11.subgroupSupportedOperations,
+			f13.subgroupSizeControl, f13.computeFullSubgroups, p13.minSubgroupSize, p13.maxSubgroupSize, p13.requiredSubgroupSizeStages);
+	}
+	else
+	{
+		Console.WriteLn("PS4 compute GS audit: Vulkan 1.3 unavailable; extension-based probe required");
+	}
+#endif
+
 	// confirm we actually support it
 	m_optional_extensions.vk_ext_provoking_vertex &= (provoking_vertex_features.provokingVertexLast == VK_TRUE);
 	m_optional_extensions.vk_ext_rasterization_order_attachment_access &=
@@ -4193,6 +4229,9 @@ bool GSDeviceVK::CreateDeviceAndSwapChain()
 		Console.Error("VK: failed to create PS4 VideoOut images.");
 		return false;
 	}
+	m_ps4_fast_state_cache = access("/data/PS4SX2/vm-gs-no-fast-state-cache", F_OK) != 0;
+	Console.WriteLn("NadaRJB Build 006: GS fast state caches %s (vm-gs-no-fast-state-cache disables)",
+		m_ps4_fast_state_cache ? "enabled" : "disabled");
 	m_ps4_async_flip = access("/data/PS4SX2/vm-sync-flip", F_OK) != 0;
 	m_ps4_defer_next_flip = m_ps4_flip_deferred = false;
 	Console.WriteLn("PS4 GS: VideoOut flip %s (create /data/PS4SX2/vm-sync-flip for the old GPU wait per frame)",
@@ -5429,9 +5468,19 @@ void GSDeviceVK::OMSetRenderTargets(
 
 VkSampler GSDeviceVK::GetSampler(GSHWDrawConfig::SamplerSelector ss)
 {
+#if defined(PCSX2_PS4)
+	if (m_ps4_fast_state_cache && m_ps4_sampler_cache[ss.key] != VK_NULL_HANDLE)
+		return m_ps4_sampler_cache[ss.key];
+#endif
 	const auto it = m_samplers.find(ss.key);
 	if (it != m_samplers.end())
+	{
+#if defined(PCSX2_PS4)
+		if (m_ps4_fast_state_cache)
+			m_ps4_sampler_cache[ss.key] = it->second;
+#endif
 		return it->second;
+	}
 
 	// See https://www.khronos.org/registry/vulkan/specs/1.2-extensions/man/html/VkSamplerCreateInfo.html#_description
 	// for the reasoning behind 0.25f here.
@@ -5461,12 +5510,19 @@ VkSampler GSDeviceVK::GetSampler(GSHWDrawConfig::SamplerSelector ss)
 		LOG_VULKAN_ERROR(res, "vkCreateSampler() failed: ");
 
 	m_samplers.emplace(ss.key, sampler);
+#if defined(PCSX2_PS4)
+	if (m_ps4_fast_state_cache)
+		m_ps4_sampler_cache[ss.key] = sampler;
+#endif
 	return sampler;
 }
 
 void GSDeviceVK::ClearSamplerCache()
 {
 	ExecuteCommandBuffer(true);
+#if defined(PCSX2_PS4)
+	m_ps4_sampler_cache.fill(VK_NULL_HANDLE);
+#endif
 	for (const auto& it : m_samplers)
 	{
 		if (it.second != VK_NULL_HANDLE)
@@ -6680,6 +6736,9 @@ void GSDeviceVK::DestroyResources()
 	if (m_tfx_ubo_descriptor_set != VK_NULL_HANDLE)
 		FreePersistentDescriptorSet(m_tfx_ubo_descriptor_set);
 
+#if defined(PCSX2_PS4)
+	m_ps4_pipeline_cache.Clear();
+#endif
 	for (auto& it : m_tfx_pipelines)
 		vkDestroyPipeline(m_device, it.second, nullptr);
 #ifdef ORBIS_VULKAN
@@ -6752,6 +6811,9 @@ void GSDeviceVK::DestroyResources()
 	if (m_imgui_pipeline != VK_NULL_HANDLE)
 		vkDestroyPipeline(m_device, m_imgui_pipeline, nullptr);
 
+#if defined(PCSX2_PS4)
+	m_ps4_sampler_cache.fill(VK_NULL_HANDLE);
+#endif
 	for (const auto& it : m_samplers)
 	{
 		if (it.second != VK_NULL_HANDLE)
@@ -7072,7 +7134,15 @@ VkPipeline GSDeviceVK::CreateTFXPipeline(const PipelineSelector& p)
 
 VkPipeline GSDeviceVK::GetTFXPipeline(const PipelineSelector& p)
 {
-#ifdef ORBIS_VULKAN
+#if defined(PCSX2_PS4)
+	const std::size_t cache_slot = m_ps4_fast_state_cache ? PS4GSFastCache::PipelineSlot(p) : 0;
+	if (m_ps4_fast_state_cache)
+	{
+		const VkPipeline cached = m_ps4_pipeline_cache.Find(p, cache_slot);
+		if (cached != VK_NULL_HANDLE)
+			return cached;
+	}
+#elif defined(ORBIS_VULKAN)
 	// PS5 port (vk-285-85): consecutive draws often repeat the selector; the hash and map lookup were
 	// ~1.3% of the GS thread in vk-285-84's Shadow of the Colossus profile. vk-285-90: a 64-entry
 	// direct-mapped cache instead of the last lookup alone (the map lookup was still ~1.5% in vk-285-89's:
@@ -7087,7 +7157,10 @@ VkPipeline GSDeviceVK::GetTFXPipeline(const PipelineSelector& p)
 	const auto it = m_tfx_pipelines.find(p);
 	if (it != m_tfx_pipelines.end())
 	{
-#ifdef ORBIS_VULKAN
+#if defined(PCSX2_PS4)
+		if (m_ps4_fast_state_cache)
+			m_ps4_pipeline_cache.Insert(p, cache_slot, it->second);
+#elif defined(ORBIS_VULKAN)
 		slot.sel = p;
 		slot.pipeline = it->second;
 #endif
@@ -7096,7 +7169,10 @@ VkPipeline GSDeviceVK::GetTFXPipeline(const PipelineSelector& p)
 
 	VkPipeline pipeline = CreateTFXPipeline(p);
 	m_tfx_pipelines.emplace(p, pipeline);
-#ifdef ORBIS_VULKAN
+#if defined(PCSX2_PS4)
+	if (m_ps4_fast_state_cache)
+		m_ps4_pipeline_cache.Insert(p, cache_slot, pipeline);
+#elif defined(ORBIS_VULKAN)
 	slot.sel = p;
 	slot.pipeline = pipeline;
 #endif

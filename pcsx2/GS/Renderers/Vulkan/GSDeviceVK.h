@@ -11,6 +11,9 @@
 
 #include "common/HashCombine.h"
 #include "common/ReadbackSpinManager.h"
+#if defined(PCSX2_PS4)
+#include "ps4/core/GSFastCachePS4.h"
+#endif
 
 #include <array>
 #include <atomic>
@@ -449,6 +452,11 @@ private:
 	VkSampler m_linear_sampler = VK_NULL_HANDLE;
 
 	std::unordered_map<u32, VkSampler> m_samplers;
+#if defined(PCSX2_PS4)
+	// The map owns samplers; this array is an exact 8-bit-key lookup cache.
+	std::array<VkSampler, 256> m_ps4_sampler_cache{};
+	bool m_ps4_fast_state_cache = true;
+#endif
 
 	std::vector<VkPipeline> m_convert;
 	std::array<VkPipeline, static_cast<int>(PresentShader::Count)> m_present{};
@@ -475,6 +483,9 @@ private:
 	std::unordered_map<GSHWDrawConfig::PSSelector, VkShaderModule, GSHWDrawConfig::PSSelectorHash>
 		m_tfx_fragment_shaders;
 	std::unordered_map<PipelineSelector, VkPipeline, PipelineSelectorHash> m_tfx_pipelines;
+#if defined(PCSX2_PS4)
+	PS4GSFastCache::DirectMapped<PipelineSelector, VkPipeline, 64> m_ps4_pipeline_cache;
+#endif
 #ifdef ORBIS_VULKAN
 	// vk-285-90: GetTFXPipeline's direct-mapped cache in front of m_tfx_pipelines (was the last lookup alone).
 	struct OrbisPipeSlot

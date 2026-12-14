@@ -34,6 +34,11 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Test PS4 GS fast cache
+        run: |
+          c++ -std=c++20 -O2 -Wall -Wextra -Werror -Ips4/core tools/ci/test-gs-fast-cache.cpp -o "$RUNNER_TEMP/gs-fast-cache-test"
+          "$RUNNER_TEMP/gs-fast-cache-test"
+
       - name: Restore PS4 SDK
         run: python3 tools/ci/fetch-sdk.py --destination "$RUNNER_TEMP/ps4-sdk" --component linux
 
