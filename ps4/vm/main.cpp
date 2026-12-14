@@ -642,6 +642,15 @@ static void* RunVM(void*)
 	// (AI-assisted) Let the backend choose the compiled renderer; on this PS4 build that is Vulkan.
 	settings->SetIntValue("EmuCore/GS", "Renderer", static_cast<int>(GSRendererType::VK));
 	settings->SetFloatValue("EmuCore/GS", "upscale_multiplier", 1.0f);
+	// Experimental PS4 Fat performance profile. Keep the upstream default unless
+	// explicitly requested; minimum blending trades visual accuracy for fewer
+	// software-blending and framebuffer-mask paths on the host GS thread.
+	const bool minimum_blending = access("/data/PS4SX2/vm-gs-min-blending", F_OK) == 0;
+	if (minimum_blending)
+		settings->SetIntValue("EmuCore/GS", "accurate_blending_unit", static_cast<int>(AccBlendLevel::Minimum));
+	ProbeLog("NadaRJB GS performance profile: blending=%s (marker vm-gs-min-blending)\n",
+		minimum_blending ? "minimum (experimental)" : "default");
+
 	const bool disable_shader_cache = access("/data/PS4SX2/vm-no-shader-cache", F_OK) == 0;
 	settings->SetBoolValue("EmuCore/GS", "DisableShaderCache", disable_shader_cache);
 	settings->SetBoolValue("EmuCore/GS", "HWSpinGPUForReadbacks", false);
