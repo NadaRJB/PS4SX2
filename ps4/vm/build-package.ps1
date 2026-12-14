@@ -88,12 +88,12 @@ try {
   if ($LASTEXITCODE -ne 0) { throw "Could not create SFO ($LASTEXITCODE)." }
   $entries = @(
     # (AI-assisted) Restore game SFO metadata with PAID 0x3800000000000011.
-    @('APP_TYPE', 'Integer', '4', '1'), @('APP_VER', 'Utf8', '8', '01.00'),
+    @('APP_TYPE', 'Integer', '4', '1'), @('APP_VER', 'Utf8', '8', '01.01'),
     @('ATTRIBUTE', 'Integer', '4', '0'), @('CATEGORY', 'Utf8', '4', 'gd'),
 
     @('CONTENT_ID', 'Utf8', '48', $contentId), @('DOWNLOAD_DATA_SIZE', 'Integer', '4', '0'),
     @('SYSTEM_VER', 'Integer', '4', '0'), @('TITLE', 'Utf8', '128', 'PS4SX2 Emu'),
-    @('TITLE_ID', 'Utf8', '12', $titleId), @('VERSION', 'Utf8', '8', '01.00')
+    @('TITLE_ID', 'Utf8', '12', $titleId), @('VERSION', 'Utf8', '8', '01.01')
   )
   foreach ($entry in $entries) {
     & $pkgTool sfo_setentry sce_sys/param.sfo $entry[0] --type $entry[1] --maxsize $entry[2] --value $entry[3] | Out-Null

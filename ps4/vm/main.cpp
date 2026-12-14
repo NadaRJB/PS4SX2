@@ -642,13 +642,13 @@ static void* RunVM(void*)
 	// (AI-assisted) Let the backend choose the compiled renderer; on this PS4 build that is Vulkan.
 	settings->SetIntValue("EmuCore/GS", "Renderer", static_cast<int>(GSRendererType::VK));
 	settings->SetFloatValue("EmuCore/GS", "upscale_multiplier", 1.0f);
-	// Experimental PS4 Fat performance profile. Keep the upstream default unless
-	// explicitly requested; minimum blending trades visual accuracy for fewer
+	// Experimental Build 003: default to minimum blending, with a reversible
+	// opt-out marker; minimum blending trades visual accuracy for fewer
 	// software-blending and framebuffer-mask paths on the host GS thread.
-	const bool minimum_blending = access("/data/PS4SX2/vm-gs-min-blending", F_OK) == 0;
+	const bool minimum_blending = access("/data/PS4SX2/vm-gs-default-blending", F_OK) != 0;
 	if (minimum_blending)
 		settings->SetIntValue("EmuCore/GS", "accurate_blending_unit", static_cast<int>(AccBlendLevel::Minimum));
-	ProbeLog("NadaRJB GS performance profile: blending=%s (marker vm-gs-min-blending)\n",
+	ProbeLog("NadaRJB GS performance profile: blending=%s (opt-out marker vm-gs-default-blending)\n",
 		minimum_blending ? "minimum (experimental)" : "default");
 
 	const bool disable_shader_cache = access("/data/PS4SX2/vm-no-shader-cache", F_OK) == 0;
@@ -986,7 +986,7 @@ int main()
 	// Live telemetry to PC debug server (reads /data/PS4SX2/telemetry.conf). Needs proper testing.
 	const bool telemetry_started = PS4Telemetry::Start();
 	// Record entry before module loading, so a stalled re-launch still has a startup marker.
-	ProbeLog("PS4SX2 Emu 1.00 CHD (AI-assisted) BUILD: PS4SX2-EMU-1.00-CHD-SMC-TELEMETRY\n");
+	ProbeLog("PS4SX2 Emu 1.01 CHD BUILD: NADARJB-BUILD-003\n");
 	ProbeLog("Telemetry: start=%d\n", telemetry_started ? 1 : 0);
 	PS4Telemetry::Stage("boot");
 	ProbeLog("Telemetry: PC debug server target from /data/PS4SX2/telemetry.conf (create with 'host=PC_IP port=19423')\n");
